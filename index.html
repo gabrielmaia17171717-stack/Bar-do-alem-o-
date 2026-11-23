@@ -1,1 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#173329">
+<title>Bar do Alemão | Checklist</title>
+<style>
+:root{--green:#173329;--green2:#23845c;--bg:#f2f5f2;--ink:#24342d;--muted:#718078;--line:#dce5de;--white:#fff;--warn:#fff5d9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--green);color:white;padding:24px max(20px,calc((100% - 900px)/2))}header h1{margin:0;font-size:25px}header p{margin:4px 0 0;color:#d1e0d7}
+main{max-width:900px;margin:22px auto;padding:0 16px 48px}.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px;box-shadow:0 3px 14px #1833260a}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.who{font-weight:700}.muted{color:var(--muted);font-size:14px}
+button,select,input{font:inherit}button{border:0;border-radius:12px;padding:11px 16px;background:#e7efe9;color:var(--green);font-weight:700;cursor:pointer}button.primary{background:var(--green);color:white}button:disabled{opacity:.45;cursor:not-allowed}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:white;color:var(--ink)}label.field{display:block;color:var(--muted);font-size:14px;margin:12px 0 5px}
+.tabs{display:flex;gap:8px;margin:16px 0}.tabs button{flex:1}.tabs button.active{background:var(--green);color:white}.progress-head{display:flex;justify-content:space-between;font-weight:700;margin:10px 0 6px}.track{height:10px;background:#e5ece7;border-radius:20px;overflow:hidden}.bar{height:100%;background:var(--green2);width:0;transition:width .2s}
+.task{display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:start;padding:15px 0;border-bottom:1px solid var(--line)}.task:last-child{border:0}.task input{width:23px;height:23px;margin:2px 0;accent-color:#1684ee}.task-name{font-weight:600}.task-meta{font-size:13px;color:var(--muted);margin-top:2px}.status{background:#edf3ef;border-radius:20px;padding:5px 12px;color:#426050;font-size:13px;white-space:nowrap}
+.note{background:var(--warn);border:1px solid #f0e2b6;border-radius:14px;padding:13px 15px;font-size:14px;margin:14px 0}.hidden{display:none!important}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.history-item{padding:12px 0;border-bottom:1px solid var(--line)}.history-item:last-child{border:0}.small{font-size:13px;color:var(--muted)}.danger{color:#9a3b32;background:#fae9e7}
+#loginStatus{margin-top:12px;color:#9a3b32;font-size:14px;white-space:pre-wrap}
+@media(max-width:560px){.task{grid-template-columns:28px 1fr}.status{grid-column:2;justify-self:start}.row{grid-template-columns:1fr}.tabs button{padding:10px 6px;font-size:14px}}
+</style>
+</head>
+<body>
+<header><h1>Bar do Alemão</h1><p>Controle do restaurante · Checklist, equipe e histórico</p></header>
+<main>
+<section class="panel" id="login">
+  <h2 style="margin:0 0 4px">Acessar checklist</h2><div class="muted">Entre com seu e-mail e sua senha cadastrados.</div>
+  <label class="field" for="loginEmail">E-mail</label><input id="loginEmail" type="email" autocomplete="username" placeholder="seuemail@exemplo.com">
+  <label class="field" for="loginPassword">Senha</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Digite sua senha">
+  <div style="margin-top:14px"><button class="primary" id="enter">Entrar</button></div>
+  <div id="loginStatus" role="status" aria-live="polite"></div>
+</section>
+<div id="app" class="hidden">
+<section class="panel top"><div><div class="who" id="welcome"></div><div class="muted">Usuário autenticado</div></div><button id="logout">Sair</button></section>
+<nav class="tabs"><button class="active" data-tab="checklist">Checklist</button><button data-tab="history">Histórico</button><button data-tab="team" id="tabTeamBtn">Funcionários</button></nav>
+<section id="checklist" class="panel">
+  <div class="row"><div><label class="field" for="day">Dia</label><select id="day"><option>Domingo</option><option>Segunda-feira</option><option>Terça-feira</option><option>Quarta-feira</option><option>Quinta-feira</option><option>Sexta-feira</option><option>Sábado</option></select></div><div><label class="field" for="date">Data</label><input type="date" id="date"></div></div>
+  <div class="progress-head"><span id="progressText">0/12 concluídas</span><span id="percent">0%</span></div><div class="track"><div class="bar" id="bar"></div></div><div id="tasks"></div>
+  <div class="note">Cada marcação fica associada ao usuário conectado e à data selecionada. Para corrigir uma tarefa, desmarque-a; a alteração também ficará registrada.</div>
+  <section class="panel" style="margin:14px 0 0;background:#fbfdfb"><h3 style="margin:0 0 4px">Conferência mensal – dia 30</h3><div class="muted">Azeite e vinagre. Selecione a data para registrar a conferência.</div><div id="monthly"></div></section>
+</section>
+<section id="history" class="panel hidden"><h2 style="margin-top:0">Histórico de alterações</h2><div class="muted">Registros mais recentes primeiro.</div><div id="historyList"></div></section>
+<section id="team" class="panel hidden"><h2 style="margin-top:0">Funcionários</h2><label class="field" for="newEmployee">Adicionar funcionário</label><div class="row"><input id="newEmployee" placeholder="Nome do funcionário"><button class="primary" id="addEmployee">Adicionar</button></div><div id="teamList" style="margin-top:14px"></div></section>
+</div>
+<div class="note">A entrada é validada pelo Supabase. Atenção: nesta versão, as tarefas, a equipe e o histórico continuam salvos somente neste navegador e aparelho; não há sincronização entre celulares. Para compartilhar esses dados entre dispositivos, será necessária uma etapa adicional de conexão das tabelas do banco.</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const ADMIN_EMAIL = 'gabrielmaia17171717@gmail.com';
+const SUPABASE_URL = 'https://nsvplhppbsgbawuxaxlh.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4jkTlfz28wLx2B9UhdQxBg_LoUzGARf';
+const supabaseReady = SUPABASE_PUBLISHABLE_KEY.startsWith('sb_publishable_') || SUPABASE_PUBLISHABLE_KEY.startsWith('eyJ');
+const supabaseClient = supabaseReady && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
 
+const DAILY=["Conferir os galheteiros","Conferir se há guardanapos dobrados","Conferir caixas do delivery e embalagens","Conferir se o chão da boqueta está limpo","Conferir se os banners foram recolhidos","Conferir se as mesas externas foram desmontadas","Conferir se as bandejas estão limpas","Conferir se pratos e talheres estão secos e guardados","Conferir se os borrifadores estão cheios","Conferir as lixeiras do salão","Conferir se há talheres ensacados","Organizar os aparadores"];
+const MONTHLY=["Conferir validade do azeite","Conferir validade do vinagre"];
+const $=id=>document.getElementById(id);
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const write=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let employees=read("bda_employees",["Gabriel"]), current="", activeTab="checklist", authUser=null;
+const today=new Date();const localDate=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);$("date").value=localDate;
+
+function isAdmin(){return authUser?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();}
+function key(){return "bda_"+$("date").value}
+function records(){return read(key(),{})}
+function log(action,task,done){let h=read("bda_history",[]);h.unshift({at:new Date().toISOString(),date:$("date").value,employee:current,task,done,action});write("bda_history",h.slice(0,500))}
+function updateDay(){let d=new Date($("date").value+"T12:00:00");$("day").selectedIndex=d.getDay()}
+
+function render(){
+  const data=records(),done=DAILY.filter((_,i)=>data["d"+i]?.done).length;
+  $("progressText").textContent=`${done}/${DAILY.length} concluídas`;
+  $("percent").textContent=Math.round(done/DAILY.length*100)+"%";
+  $("bar").style.width=(done/DAILY.length*100)+"%";
+  $("tasks").innerHTML=DAILY.map((t,i)=>{let r=data["d"+i];return `<div class="task"><input type="checkbox" data-kind="d" data-i="${i}" ${r?.done?"checked":""} aria-label="${t}"><div><div class="task-name">${t}</div><div class="task-meta">${r?.done?`Concluída · última alteração por ${esc(r.employee)} às ${new Date(r.at).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`:"Pendente"}</div></div><span class="status">${r?.done?"Feita":"Pendente"}</span></div>`}).join("");
+  $("monthly").innerHTML=MONTHLY.map((t,i)=>{let r=data["m"+i];return `<div class="task"><input type="checkbox" data-kind="m" data-i="${i}" ${r?.done?"checked":""} aria-label="${t}"><div><div class="task-name">${t}</div><div class="task-meta">${r?.done?`Conferido por ${esc(r.employee)} · ${new Date(r.at).toLocaleString("pt-BR")}`:"Não conferido"}</div></div></div>`}).join("");
+}
+
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("tasks").addEventListener("change",changeTask);
+$("monthly").addEventListener("change",changeTask);
+
+function changeTask(e){
+  let el=e.target;if(el.type!=="checkbox")return;
+  let i=+el.dataset.i,k=(el.dataset.kind==="d"?"d":"m")+i,data=records();
+  data[k]={done:el.checked,employee:current,at:new Date().toISOString()};
+  write(key(),data);
+  log(el.checked?"Concluiu":"Desmarcou",el.dataset.kind==="d"?DAILY[i]:MONTHLY[i],el.checked);
+  render();
+}
+
+function showTab(tab){
+  if(tab === 'team' && !isAdmin()){
+    tab = 'checklist';
+  }
+  activeTab = tab;
+  ["checklist","history","team"].forEach(x=>$(x).classList.toggle("hidden", x !== tab));
+  document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active", b.dataset.tab === tab));
+  if(tab === "history") renderHistory();
+  if(tab === "team") renderTeam();
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+
+function renderHistory(){
+  let h=read("bda_history",[]);
+  $("historyList").innerHTML=h.length?h.map(x=>`<div class="history-item"><b>${esc(x.task)}</b><div class="small">${esc(x.action)} · ${esc(x.employee)} · ${new Date(x.at).toLocaleString("pt-BR")} · ${x.date.split("-").reverse().join("/")}</div></div>`).join(""):'<p class="muted">Ainda não há alterações registradas.</p>';
+}
+
+function renderTeam(){
+  if(!isAdmin()) return;
+  $("teamList").innerHTML=employees.map((n,i)=>`<div class="task"><div class="task-name">${esc(n)}</div><button class="danger" data-remove="${i}" ${employees.length===1?"disabled":""}>Remover</button></div>`).join("");
+}
+
+$("teamList").addEventListener("click",e=>{
+  if(!isAdmin()) return;
+  let i=e.target.dataset.remove;if(i===undefined)return;
+  let name=employees[+i];
+  if(!confirm(`Remover ${name} da lista? O histórico será mantido.`))return;
+  employees.splice(+i,1);write("bda_employees",employees);renderTeam();
+});
+
+$("addEmployee").onclick=()=>{
+  if(!isAdmin()) return;
+  let n=$("newEmployee").value.trim();if(!n)return;
+  if(employees.some(x=>x.toLowerCase()===n.toLowerCase())){alert("Esse funcionário já está cadastrado.");return}
+  employees.push(n);write("bda_employees",employees);$("newEmployee").value="";renderTeam();
+};
+
+async function enter(){
+  const email=$("loginEmail").value.trim(),password=$("loginPassword").value;
+  $("loginStatus").textContent="";
+  if(!email||!password){$("loginStatus").textContent="Informe seu e-mail e sua senha.";return}
+  if(!supabaseClient){$("loginStatus").textContent="Falta configurar a chave publicável do Supabase neste arquivo.";return}
+  $("enter").disabled=true;$("enter").textContent="Entrando...";
+  try{
+    const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+    if(error)throw error;
+    authUser=data.user;
+    current=authUser.email||"Usuário";
+    $("tabTeamBtn").classList.toggle("hidden", !isAdmin());
+    $("login").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    $("welcome").textContent="Olá, "+current;
+    $("loginPassword").value="";
+    showTab("checklist");
+    render();
+  }catch(error){
+    $("loginStatus").textContent=error.message||"Não foi possível entrar. Confira e-mail e senha.";
+  }finally{
+    $("enter").disabled=false;$("enter").textContent="Entrar";
+  }
+}
+
+$("enter").onclick=enter;
+$("loginPassword").addEventListener("keydown",e=>{if(e.key==="Enter")enter()});
+$("loginEmail").addEventListener("keydown",e=>{if(e.key==="Enter")$("loginPassword").focus()});
+
+$("logout").onclick=async()=>{
+  if(supabaseClient)await supabaseClient.auth.signOut();
+  authUser=null;current="";
+  $("app").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("loginEmail").value="";$("loginPassword").value="";$("loginStatus").textContent="";
+};
+
+$("date").addEventListener("change",()=>{updateDay();render()});
+$("day").addEventListener("change",()=>{
+  let d=new Date($("date").value+"T12:00:00");
+  let diff=($("day").selectedIndex-d.getDay()+7)%7;
+  d.setDate(d.getDate()+diff);
+  $("date").value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  render();
+});
+
+updateDay();
+</script>
+</body></html>
