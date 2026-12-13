@@ -419,7 +419,8 @@ const EMPLOYEE_TASKS = {
     "Posicionar e retirar placas do buffet",
     "Conferir os borrifadores",
     "Conferir as embalagens",
-    "Limpar o chão do salão",
+    "Varrer o chão interno e externo",
+    "Passar o mop no chão interno e externo",
     "Embalar talheres",
     "Dobrar guardanapos"
   ],
@@ -431,7 +432,8 @@ const EMPLOYEE_TASKS = {
     "Posicionar e retirar placas do buffet",
     "Conferir os borrifadores",
     "Conferir as embalagens",
-    "Limpar o chão do salão",
+    "Varrer o chão interno e externo",
+    "Passar o mop no chão interno e externo",
     "Embalar talheres",
     "Dobrar guardanapos"
   ],
@@ -443,7 +445,21 @@ const EMPLOYEE_TASKS = {
     "Posicionar e retirar placas do buffet",
     "Conferir os borrifadores",
     "Conferir as embalagens",
-    "Limpar o chão do salão",
+    "Varrer o chão interno e externo",
+    "Passar o mop no chão interno e externo",
+    "Embalar talheres",
+    "Dobrar guardanapos"
+  ],
+  "erlan": [
+    "Limpar sofá e cadeiras",
+    "Posicionar e montar mesas",
+    "Repor galheteiros",
+    "Colocar placas e banners",
+    "Posicionar e retirar placas do buffet",
+    "Conferir os borrifadores",
+    "Conferir as embalagens",
+    "Varrer o chão interno e externo",
+    "Passar o mop no chão interno e externo",
     "Embalar talheres",
     "Dobrar guardanapos"
   ],
@@ -455,7 +471,8 @@ const EMPLOYEE_TASKS = {
     "Posicionar e retirar placas do buffet",
     "Conferir os borrifadores",
     "Conferir as embalagens",
-    "Limpar o chão do salão",
+    "Varrer o chão interno e externo",
+    "Passar o mop no chão interno e externo",
     "Embalar talheres",
     "Dobrar guardanapos"
   ],
@@ -466,7 +483,9 @@ const EMPLOYEE_TASKS = {
     "Repor galheteiros",
     "Colocar placas e banners",
     "Colocar e retirar as plaquinhas do buffet",
-    "Checar os borrifadores"
+    "Checar os borrifadores",
+    "Varrer o chão interno e externo",
+    "Passar o mop no chão interno e externo"
   ]
 };
 
@@ -482,7 +501,6 @@ function getAssignedEmployeeKey() {
   const email = normalizeIdentifier(authUser?.email || "");
   const name = normalizeIdentifier(currentProfile?.full_name || current || "");
 
-  // Verifica primeiro pelo prefixo do e-mail (ex: geovana@gmail.com -> geovana, gabrielmaia17171717 -> gabriel)
   const emailPrefix = email.split("@")[0] || "";
   for (const key of Object.keys(EMPLOYEE_TASKS)) {
     if (emailPrefix === key || emailPrefix.startsWith(key)) {
@@ -490,7 +508,6 @@ function getAssignedEmployeeKey() {
     }
   }
 
-  // Verifica pelo nome do perfil
   const firstWord = name.split(/\s+/)[0] || "";
   if (EMPLOYEE_TASKS[firstWord]) {
     return firstWord;
@@ -509,7 +526,7 @@ function isFridayOrSaturday() {
   if (dateVal) {
     const d = new Date(dateVal + "T12:00:00");
     if (!Number.isNaN(d.getTime())) {
-      const dow = d.getDay(); // 5 = Sexta-feira, 6 = Sábado
+      const dow = d.getDay();
       return dow === 5 || dow === 6;
     }
   }
@@ -523,13 +540,13 @@ function getSalaoTasksForCurrentUser() {
   if (isFridayOrSaturday()) {
     tasks = tasks.filter(t => {
       const norm = normalizeIdentifier(t);
-      return norm !== "embalar talheres" && norm !== "conferir se ha talheres ensacados";
+      return norm !== "embalar talheres" && norm !== "conferir se ha talheres ensacados" && norm !== "ensacar talheres";
     });
   }
   return tasks;
 }
 
-function getTaskStorageKey(taskName, index) {
+function getTaskStorageKey(taskName) {
   const globalIdx = DAILY_SALAO.indexOf(taskName);
   if (globalIdx !== -1) {
     return "d" + globalIdx;
@@ -543,6 +560,11 @@ function getTaskStorageKey(taskName, index) {
   return "emp_" + slug;
 }
 
+const ALL_SALAO_TASK_KEYS = Array.from(new Set([
+  ...DAILY_SALAO.map(t => getTaskStorageKey(t)),
+  ...Object.values(EMPLOYEE_TASKS).flat().map(t => getTaskStorageKey(t))
+]));
+
 const $ = id => document.getElementById(id);
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const localWrite = (k, v) => {
@@ -552,6 +574,21 @@ const localWrite = (k, v) => {
     console.warn("Quota do localStorage excedida ou indisponível:", e);
   }
 };
+
+function clearLocalDayCaches() {
+  try {
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("bda_20")) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach(k => localStorage.removeItem(k));
+  } catch (e) {
+    console.warn("Falha ao limpar cache local:", e);
+  }
+}
 
 let employees = read("bda_employees", ["Gabriel"]);
 let current = "";
@@ -758,7 +795,7 @@ async function loadDayFromDatabase(date) {
     if (String(payload.photo).startsWith("data:")) return;
     const { data: signed, error: signedError } = await supabaseClient.storage
       .from(EVIDENCE_BUCKET)
-      .createSignedUrl(payload.photo, 60 * 60);
+      .createSignedUrl(payload.photo, 60 * 60 * 24);
     if (signedError) {
       console.warn("Não foi possível gerar a URL da evidência:", signedError.message);
       payload.photoUrl = "";
@@ -810,13 +847,12 @@ const OPTIONAL_PHOTO_KEYWORDS = [
   "banner"
 ];
 
-function requiresPhoto(taskName, sector = "salao") {
+function requiresPhoto(taskName) {
   const name = String(taskName || "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
-  // Todas as funções são obrigatórias, EXCETO retirar/colocar banners e colocar/retirar plaquinhas/placas do buffet
   const isExempt = OPTIONAL_PHOTO_KEYWORDS.some(k => name.includes(k));
   return !isExempt;
 }
@@ -899,11 +935,10 @@ function render() {
   const isDay30 = currentDayNum === 30;
   const salaoTasks = getSalaoTasksForCurrentUser();
 
-  // Render Salão com chaves estáveis por tarefa
   const salaoItemsWithKeys = salaoTasks.map((t, i) => ({
     name: t,
     index: i,
-    taskKey: getTaskStorageKey(t, i)
+    taskKey: getTaskStorageKey(t)
   }));
 
   const doneSalao = salaoItemsWithKeys.filter(item => data[item.taskKey]?.done).length;
@@ -915,7 +950,6 @@ function render() {
     buildTaskItemHtml(item.name, item.index, data[item.taskKey], item.taskKey, "salao")
   ).join("");
 
-  // Conferência mensal (dia 30): oculta nos demais dias e exibida exclusivamente no dia 30
   const monthlyPanel = $("monthlyPanel");
   if (monthlyPanel) {
     monthlyPanel.classList.toggle("hidden", !isDay30);
@@ -936,7 +970,6 @@ function render() {
     $("monthly").innerHTML = "";
   }
 
-  // Render Bar
   const doneBar = DAILY_BAR.filter((_, i) => data["b" + i]?.done).length;
   $("barProgressText").textContent = `${doneBar}/${DAILY_BAR.length} concluídas`;
   $("barPercent").textContent = Math.round(doneBar / DAILY_BAR.length * 100) + "%";
@@ -964,7 +997,7 @@ function getTaskMetaByKey(taskKey, explicitName = "") {
     return { sector: "salao", labelPrefix: "[Salão] ", name: explicitName };
   }
   const allCustom = Object.values(EMPLOYEE_TASKS).flat();
-  const matched = allCustom.find(t => getTaskStorageKey(t, 0) === taskKey);
+  const matched = allCustom.find(t => getTaskStorageKey(t) === taskKey);
   return { sector: "salao", labelPrefix: "[Salão] ", name: matched || taskKey };
 }
 
@@ -1182,7 +1215,6 @@ async function renderCalendar() {
     });
   }
 
-  const totalDailyTasks = DAILY_SALAO.length + DAILY_BAR.length;
   const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
   let cells = weekdays.map(day => `<div class="calendar-weekday">${day}</div>`).join("");
   for (let i = 0; i < firstWeekday; i++) {
@@ -1191,13 +1223,18 @@ async function renderCalendar() {
   for (let day = 1; day <= daysInMonth; day++) {
     const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     const dayData = sharedDays[dateKey] || read("bda_" + dateKey, {});
-    const completedSalao = DAILY_SALAO.filter((_, i) => dayData["d" + i]?.done).length;
-    const completedBar = DAILY_BAR.filter((_, i) => dayData["b" + i]?.done).length;
-    const completed = completedSalao + completedBar;
 
-    const hasData = DAILY_SALAO.some((_, i) => dayData["d" + i] !== undefined)
-      || DAILY_BAR.some((_, i) => dayData["b" + i] !== undefined);
-    const percent = hasData ? Math.round(completed / totalDailyTasks * 100) : null;
+    const recordedSalaoKeys = ALL_SALAO_TASK_KEYS.filter(k => dayData[k] !== undefined);
+    const completedSalao = recordedSalaoKeys.filter(k => dayData[k]?.done).length;
+    const totalSalaoForDay = Math.max(recordedSalaoKeys.length, DAILY_SALAO.length);
+
+    const recordedBarKeys = DAILY_BAR.map((_, i) => "b" + i).filter(k => dayData[k] !== undefined);
+    const completedBar = recordedBarKeys.filter(k => dayData[k]?.done).length;
+
+    const hasData = recordedSalaoKeys.length > 0 || recordedBarKeys.length > 0;
+    const completed = completedSalao + completedBar;
+    const totalDailyTasks = totalSalaoForDay + DAILY_BAR.length;
+    const percent = hasData ? Math.min(100, Math.round(completed / totalDailyTasks * 100)) : null;
 
     const hasCheckedObservation = Object.values(dayData).some(
       item => Boolean(item?.done) && hasObservationText(item?.observation)
@@ -1318,6 +1355,7 @@ async function handleLogin() {
 $("enter").addEventListener("click", handleLogin);
 $("logout").addEventListener("click", async () => {
   if (supabaseClient) await supabaseClient.auth.signOut();
+  clearLocalDayCaches();
   authUser = null;
   currentProfile = null;
   current = "";
